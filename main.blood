@@ -45,12 +45,11 @@ priv fn run(args: Vec<str>) needs { std.sys.Fs,std.sys.Clock,std.sys.Stdio,std.s
     }
     let book = collect(dir,settings(dir,base,repo)?)?
     let count = book.pages.len()-book.first_post
-    let unit = if count==1 { "post" } else { "posts" }
-    let report = "${book.first_post} documents, $count $unit, ${book.images.len()} images"
+    let report = "Documents ${book.first_post}  ·  Posts $count  ·  Images ${book.images.len()}"
     if op=="build" {
         publish(dir,book)?
-        std.sys.Stdio.write_out("$report written to $dir/_site/\n")?
-    } else { std.sys.Stdio.write_out("$report checked\n")? }
+        std.sys.Stdio.write_out("$report  ·  Output $dir/_site/\n")?
+    } else { std.sys.Stdio.write_out("$report  ·  Checked\n")? }
 }
 
 pub fn main() -> u8 needs { std.sys.Fs,std.sys.Clock,std.sys.Stdio,std.sys.Process,std.sys.Env } {
