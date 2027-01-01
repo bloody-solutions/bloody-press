@@ -1,0 +1,16 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    uses: bloody-solutions/.github/.github/workflows/blood.yml@7b1962fea2c93fcb66a6e4e04dcdb52df3867422
+    with:
+      parallel: true
