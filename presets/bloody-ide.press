@@ -1,0 +1,4 @@
+title = Bloide
+repo = https://github.com/bloody-solutions/bloody-ide
+base = https://bloody-solutions.github.io/bloody-ide
+include = doc/editing.md, doc/running-blood.md, doc/web-apps.md, desktop/README.md, browser/host/blood-editor/README.md, browser/host/web-tools/WEB-TOOLS.md, browser/syntax/README.md, example/README.md, parser/README.md, wasm/README.md, browser/catalogue/README.md, browser/catalogue/THIRD-PARTY-NOTICES.md

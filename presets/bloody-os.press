@@ -1,0 +1,4 @@
+title = Bloody OS
+repo = https://github.com/bloody-solutions/bloody-os
+base = https://bloody-solutions.github.io/bloody-os
+include = STORAGE.md, PERFORMANCE.md, BENCHMARKS.md

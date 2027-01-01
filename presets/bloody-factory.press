@@ -1,0 +1,4 @@
+title = Bloody Factory
+repo = https://github.com/bloody-solutions/bloody-factory
+base = https://bloody-solutions.github.io/bloody-factory
+include = OPERATIONS.md, BENCHMARKS.md, AGENTS.md

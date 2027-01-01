@@ -1,0 +1,5 @@
+title = Bloody Linux
+repo = https://github.com/bloody-solutions/bloody-linux
+base = https://bloody-solutions.github.io/bloody-linux
+include = BUILD.md, DESKTOP.md, PERFORMANCE.md, PROCESS.md, PROFILES.md, SOURCES.md, BENCHMARKS.md
+assets = desktop/screenshot.png, desktop/overview.png

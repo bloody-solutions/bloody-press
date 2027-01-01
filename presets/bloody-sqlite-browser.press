@@ -1,0 +1,4 @@
+title = Bloody SQLite Browser
+repo = https://github.com/bloody-solutions/bloody-sqlite-browser
+base = https://bloody-solutions.github.io/bloody-sqlite-browser
+include = BENCHMARKS.md

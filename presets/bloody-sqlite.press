@@ -1,0 +1,4 @@
+title = Bloody SQLite
+repo = https://github.com/bloody-solutions/bloody-sqlite
+base = https://bloody-solutions.github.io/bloody-sqlite
+include = BENCHMARKS.md
