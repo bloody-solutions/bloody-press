@@ -10,10 +10,12 @@ Bloody Press writes a complete website to `_site/`. Links stay relative, so you 
 
 In the project repository, open **Settings → Pages** and select **GitHub Actions** as the source. Set `base` in `bloody.press` to your public URL without a trailing slash. Add `repo` if you link to source code or other files outside the site.
 
-Copy [the publication workflow](../.github/workflows/pages.yml) into `.github/workflows/pages.yml` in the project. Replace the local action step `- uses: ./` with the following step.
+Bloody Solutions projects can use [the shared workflow](https://bloody-solutions.github.io/.github/PUBLISHING.html) for the organisation theme and pull request checks.
+
+For a standalone site, copy [the publication workflow](https://github.com/bloody-solutions/bloody-press/blob/683138c9b0e39963b053fec48ac67329e57aa826/.github/workflows/pages.yml) into `.github/workflows/pages.yml` in the project. Replace the local action step `- uses: ./` with the following step.
 
 ```yaml
-- uses: bloody-solutions/bloody-press@v0.1.0
+- uses: bloody-solutions/bloody-press@683138c9b0e39963b053fec48ac67329e57aa826 # v0.1.0
 ```
 
 The action builds the tool and your project in a Linux runner. The next step uploads only the generated site. The separate deployment job has permission to publish it. The example runs on pushes to `main` and supports manual runs from Actions. Adjust the branch if needed.
