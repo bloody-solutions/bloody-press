@@ -6,7 +6,7 @@ Bloody Press turns a repository into a static documentation site and blog. One B
 
 ## Build from source
 
-The CLI targets Linux x86-64. Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30), Clang 19 and Make. The generated website is platform independent.
+The build host and CLI release target are both Linux x86-64. Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30), Clang 19 and Make. The generated website is platform independent.
 
 ```sh
 export BLOOD_CC=/usr/bin/clang-19
@@ -16,7 +16,7 @@ make site
 
 Open `_site/index.html` in a browser. Copy `build/bloody-press` to a directory on your PATH to use it in other projects.
 
-For an existing Bloody Solutions project, copy its [preset](presets/) to the project root as `bloody.press`. Run `bloody-press build` from that project. Review the included files before publishing. See [benchmark results](https://github.com/bloody-solutions/bloody-press/blob/main/BENCHMARKS.md) for a comparison with Pandoc.
+For an existing Bloody Solutions project, copy its [preset](presets/) to the project root as `bloody.press`. Run `bloody-press build` from that project. Review the included files before publishing. See [benchmark results](BENCHMARKS.md) for a comparison with Pandoc.
 
 ## CLI 0.1.0
 

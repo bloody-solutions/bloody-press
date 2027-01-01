@@ -4,3 +4,4 @@ headline = Docs and blogs, | straight from Git.
 home = hub
 base = https://bloody-solutions.github.io/bloody-press
 repo = https://github.com/bloody-solutions/bloody-press
+include = docs/01-start.md, docs/02-writing.md, docs/03-publish.md, BENCHMARKS.md
