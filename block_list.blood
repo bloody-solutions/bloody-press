@@ -1,0 +1,60 @@
+namespace press
+
+priv fn block_indent(line: str) -> u64 {
+    let n = 0u64
+    while n<line.len() && (line.byte(n)==' ' || line.byte(n)==9) { n += 1 }
+    n
+}
+
+// Return the number of bytes occupied by the marker including one space.
+priv fn block_marker(s: str) -> u64 {
+    if s.len()<2 { return 0 }
+    let i = 0u64
+    while i<s.len() && std.text.is_ascii_digit(s.byte(i)) { i += 1 }
+    if i+1>=s.len() || i>9 { return 0 }
+    if i==0 && s.byte(i)!='-' && s.byte(i)!='*' && s.byte(i)!='+' { return 0 }
+    if i>0 && s.byte(i)!='.' && s.byte(i)!=')' { return 0 }
+    if s.byte(i+1)==' ' || s.byte(i+1)==9 { i+2 } else { 0 }
+}
+
+priv fn block_list(mut flow: BlockFlow, ctx: Context, depth: u64) fails { Invalid } {
+    let indent = block_indent(flow.lines[flow.pos])
+    let first = flow.lines[flow.pos].trim()
+    let prefix = block_marker(first)
+    let kind = if prefix==2 { "ul" } else { "ol" }
+    let attr = ""
+    if prefix>2 {
+        let start = first[0..prefix-2]
+        if start!="1" { attr = " start=\"$start\"" }
+    }
+    flow.out.push("<$kind$attr>\n")
+    while flow.pos<flow.lines.len() {
+        let raw = flow.lines[flow.pos]
+        let line = raw.trim()
+        let marker = block_marker(line)
+        if marker==0 || (marker==2)!=(prefix==2) || block_indent(raw)!=indent || block_rule(line) { break }
+        flow.pos += 1
+        let text = line[marker..].trim()
+        let checked = text.starts_with("[x] ") || text.starts_with("[X] ")
+        if checked || text.starts_with("[ ] ") {
+            let state = if checked { " checked" } else { "" }
+            flow.out.push("<li class=\"task\"><input type=\"checkbox\" disabled$state> ")
+            text = text[4..].trim()
+        } else { flow.out.push("<li>") }
+        while flow.pos<flow.lines.len() {
+            let tail = flow.lines[flow.pos].trim()
+            if tail.is_empty() || block_start(tail) { break }
+            text.push(" ")
+            text.push(tail)
+            flow.pos += 1
+        }
+        flow.out.push(inline(text,ctx)?)
+        while depth<8 && flow.pos<flow.lines.len() && block_indent(flow.lines[flow.pos])>indent {
+            let sub = flow.lines[flow.pos].trim()
+            if block_marker(sub)==0 || block_rule(sub) { break }
+            block_list(mut flow,ctx,depth+1)?
+        }
+        flow.out.push("</li>\n")
+    }
+    flow.out.push("</$kind>\n")
+}

@@ -1,0 +1,62 @@
+namespace press
+
+// Keep the visible label of inline links in the automatically generated excerpt.
+priv fn meta_plain(s: str) -> str {
+    let out = ""
+    let pos = 0u64
+    while pos<s.len() {
+        let start = std.text.find_from(s,"[",pos) ?? break
+        let end = std.text.find_from(s,"](",start+1) ?? break
+        let close = std.text.find_from(s,")",end+2) ?? break
+        out.push(s[pos..start])
+        out.push(s[start+1..end])
+        pos = close+1
+    }
+    out.push(s[pos..])
+    out.replace("`","").replace("**","").replace("__","").replace("~~","")
+}
+
+priv fn meta_excerpt(body: str) -> str {
+    let excerpt = ""
+    let pos = 0u64
+    while pos<body.len() && excerpt.len()<=180 {
+        let end = std.text.find_from(body,"\n",pos) ?? body.len()
+        let row = body[pos..end].trim()
+        pos = end+1
+        if row.is_empty() || row.starts_with("#") || row.starts_with("![") {
+            if excerpt.is_empty() { continue }
+            break
+        }
+        if row.starts_with("```") || row.starts_with("~~~") || row.starts_with("|") ||
+            row.starts_with("<!--") || row.starts_with("- ") || row.starts_with("* ") { break }
+        if !excerpt.is_empty() { excerpt.push(" ") }
+        excerpt.push(meta_plain(row))
+    }
+    if excerpt.len()<=180 { return move excerpt }
+    let cut = std.text.floor_char_boundary(excerpt,177)
+    "${excerpt[0..cut].trim()}…"
+}
+
+priv fn meta_title(stem: str) -> str {
+    let words = stem.replace("-"," ").replace("_"," ").trim()
+    if words.is_empty() { return "Untitled" }
+    if std.text.is_ascii_lower(words.byte(0)) {
+        let first = std.text.ascii_upper_str(words[0..1].clone())
+        return "$first${words[1..]}"
+    }
+    move words
+}
+
+priv fn meta_summary(mut p: Page,stem: str) {
+    let body = std.text.trim_start_view(p.raw)
+    if body.starts_with("# ") {
+        let end = body.find("\n") ?? body.len()
+        let title = body[2..end].trim()
+        if p.title.is_empty() { p.title = title.clone() }
+        else if p.title!=title {
+            p.raw = body[end..].clone()
+        }
+    }
+    if p.title.is_empty() { p.title = meta_title(stem) }
+    if p.desc.is_empty() { p.desc = meta_excerpt(p.raw) }
+}

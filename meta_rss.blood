@@ -1,0 +1,46 @@
+namespace press
+
+// RSS uses a complete RFC 822 publication instant. Markdown dates have no
+// time zone, so midnight UTC keeps the output independent of the build host.
+priv fn meta_pubdate(date: str) -> str {
+    let d = std.time.parse_date(date) ?? return ""
+    let day = std.time.weekday_short(std.time.weekday(d))
+    let month = std.time.month_short(d.month)
+    "$day, ${date[8..10]} $month ${date[0..4]} 00:00:00 GMT"
+}
+
+priv fn meta_xml(text: str) -> str {
+    let s = ""
+    for c in text.chars() {
+        if c==9 || c==10 || c==13 || (c>=32 && c!=65534 && c!=65535) {
+            std.text.push_char(mut s,c)
+        }
+    }
+    html_escape(s)
+}
+
+priv fn rss(site: Site, pages: Vec<Page>) -> str {
+    let base = meta_xml(site.base)
+    let name = meta_xml(site.title)
+    let desc = if site.desc.is_empty() { name.clone() } else { meta_xml(site.desc) }
+    let xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    xml.push("<rss version=\"2.0\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\" ")
+    xml.push("xmlns:atom=\"http://www.w3.org/2005/Atom\">\n<channel>\n")
+    xml.push("<title>$name</title>\n<link>$base/blog/index.html</link>\n")
+    xml.push("<description>$desc</description>\n")
+    xml.push("<atom:link href=\"$base/feed.xml\" rel=\"self\" type=\"application/rss+xml\" />\n")
+    for page in pages {
+        if page.draft || page.date.is_empty() { continue }
+        let link = "$base/${meta_xml(page.url)}"
+        xml.push("<item>\n<title>${meta_xml(page.title)}</title>\n")
+        xml.push("<link>$link</link>\n<guid isPermaLink=\"true\">$link</guid>\n")
+        xml.push("<pubDate>${meta_pubdate(page.date)}</pubDate>\n")
+        if !page.author.is_empty() { xml.push("<dc:creator>${meta_xml(page.author)}</dc:creator>\n") }
+        if !page.tag.is_empty() { xml.push("<category>${meta_xml(page.tag)}</category>\n") }
+        // Item descriptions are HTML inside XML. Keep literal markup as text.
+        if !page.desc.is_empty() { xml.push("<description>${meta_xml(html_escape(page.desc))}</description>\n") }
+        xml.push("</item>\n")
+    }
+    xml.push("</channel>\n</rss>\n")
+    move xml
+}

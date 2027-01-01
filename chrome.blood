@@ -1,0 +1,55 @@
+namespace press
+
+priv const LOGO: str = r#"<svg class="logo" viewBox="0 0 36 36" aria-hidden="true">
+<path fill="currentColor" d="M2 25 18 33 34 25v4L18 37 2 29zM2 18 18 26 34 18v4L18 30 2 22z"/>
+<path fill="currentColor" fill-rule="evenodd" d="M1 13 18 3l17 10-17 10zM18 7c-.8 2-4 3.8-4 6 0 4 8 4 8 0 0-2.2-3-4-4-6z"/></svg>"#
+
+priv const ARROW: str = r#"<svg class="arrow" aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h14m-6-6 6 6-6 6"/></svg>"#
+
+priv const FEED: str = r#"<svg width="16" height="16" viewBox="0 0 20 20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><path d="M3 3a14 14 0 0 1 14 14M3 9a8 8 0 0 1 8 8"/><circle fill="currentColor" cx="4" cy="16" r="1"/></svg>"#
+
+priv fn nav(book: Book,root: str,active: str) -> str {
+    let name = html_escape(book.site.title)
+    let out = "<header><nav class=\"wide\" aria-label=\"Main\"><a class=\"brand\" href=\"${root}index.html\">$LOGO$name</a>"
+    let docs = if book.site.hub && book.first_post>1 { book.pages[1].url.clone() } else { "index.html" }
+    let here = " aria-current=\"page\""
+    let mark = if active=="Docs" { here.clone() } else { "" }
+    out.push("<a$mark href=\"$root$docs\">Docs</a>")
+    if book.first_post<book.pages.len() {
+        let blog = if active=="Blog" { here.clone() } else { "" }
+        out.push("<a$blog href=\"${root}blog/index.html\">Blog</a>")
+    }
+    if !book.site.repo.is_empty() {
+        out.push("<a class=\"git\" href=\"${html_escape(book.site.repo)}\">GitHub$ARROW</a>")
+    }
+    out.push("</nav></header>")
+    move out
+}
+
+priv fn frame(book: Book,p: Page,active: str,body: str) -> str {
+    let root = prefix(p.url)
+    let name = html_escape(book.site.title)
+    let title = if p.title==book.site.title { name.clone() } else { "${html_escape(p.title)} · $name" }
+    let desc = html_escape(p.desc)
+    let head = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
+    head.push("<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">")
+    head.push("<title>$title</title><meta name=\"description\" content=\"$desc\">")
+    head.push("<link rel=\"stylesheet\" href=\"${root}theme.css\">")
+    head.push("<link rel=\"icon\" type=\"image/svg+xml\" href=\"${root}press.svg\">")
+    head.push("<meta property=\"og:title\" content=\"$title\"><meta property=\"og:description\" content=\"$desc\">")
+    if !book.site.base.is_empty() {
+        let url = html_escape("${book.site.base}/${p.url}")
+        head.push("<link rel=\"canonical\" href=\"$url\">")
+        if book.first_post<book.pages.len() {
+            head.push("<link rel=\"alternate\" type=\"application/rss+xml\" title=\"$name\" href=\"${root}feed.xml\">")
+        }
+    }
+    head.push("</head><body><a class=\"skip\" href=\"#content\">Skip to content</a>${nav(book,root,active)}")
+    head.push("<main id=\"content\">$body</main>")
+    head.push("<footer class=\"wide\"><span>Built with <a href=\"https://github.com/bloody-solutions/bloody-press\">Bloody Press</a></span>")
+    if !book.site.base.is_empty() && book.first_post<book.pages.len() {
+        head.push("<a href=\"${root}feed.xml\">$FEED RSS feed</a>")
+    }
+    head.push("<a href=\"#content\">Back to top ↑</a></footer></body></html>\n")
+    move head
+}

@@ -1,0 +1,69 @@
+namespace press
+
+priv fn list_paths(value: str) -> Vec<str> fails { Invalid } {
+    let paths: Vec<str> = []
+    for item in value.split(",") {
+        let path = item.trim()
+        if !safe_path(path) { fail Invalid { message: "Invalid input path '$path'." } }
+        paths.push(path.clone())
+    }
+    move paths
+}
+
+priv fn config(source: str) -> Site fails { Invalid } {
+    let site = Site {}
+    let seen: Set<str> = Set.new()
+    for line in source.lines() {
+        let l = line.trim()
+        if l.is_empty() || l.starts_with("#") { continue }
+        let fields = l.split("=")
+        let key = fields[0].trim()
+        if fields.len()<2 || !seen.insert(key.clone()) {
+            fail Invalid { message: "Check bloody.press for a duplicate or incomplete '$key'." }
+        }
+        let v = l[fields[0].len()+1..].trim()
+        if v.is_empty() { fail Invalid { message: "Empty '$key' in bloody.press." } }
+        match key {
+            "title" => site.title = v.clone()
+            "headline" => site.headline = v.clone()
+            "description" => site.desc = v.clone()
+            "base" => site.base = v.clone()
+            "repo" => site.repo = v.clone()
+            "branch" => site.branch = v.clone()
+            "include" => site.include = list_paths(v)?
+            "assets" => site.assets = list_paths(v)?
+            "home" => {
+                if v!="hub" && v!="readme" { fail Invalid { message: "Choose home = hub or readme." } }
+                site.hub = v=="hub"
+            }
+            _ => fail Invalid { message: "Unknown key '$key' in bloody.press." }
+        }
+    }
+    if !safe_path(site.branch) { fail Invalid { message: "Invalid repository branch." } }
+    move site
+}
+
+priv fn read_input(path: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, Invalid } {
+    let bytes = std.sys.Fs.read_regular_bounded_nofollow(path,2097152)?
+    let text = bytes.to_str() ?? fail Invalid { message: "Expected UTF-8 in $path." }
+    for ch in text.chars() {
+        if ch<32 && ch!=9 && ch!=10 && ch!=13 { fail Invalid { message: "Control character in $path." } }
+    }
+    text.replace("\r\n","\n")
+}
+
+priv fn validate_site(site: Site) fails { Invalid } {
+    for s in [site.base.clone(),site.repo.clone()] {
+        if !s.is_empty() && !site_url(s) {
+            fail Invalid { message: "Use an HTTPS URL without a trailing slash for '$s'." }
+        }
+    }
+}
+
+test "only explicitly named extra files are added" {
+    let s = config("title = The manual\ninclude = BUILD.md, doc/a.md\n# Skip this\nhome = hub")?
+    assert s.title=="The manual" && s.include.len()==2 && s.hub
+    for bad in ["title = a\ntitle = b", "other = x", "assets = ../data.png", "assets = /a", "home = foo"] {
+        assert (try config(bad)).is_err()
+    }
+}

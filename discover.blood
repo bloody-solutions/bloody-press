@@ -1,0 +1,70 @@
+namespace press
+
+priv fn is_image(path: str) -> bool {
+    let lower = std.text.ascii_lower_str(path)
+    for ext in [".png",".jpg",".jpeg",".webp",".gif",".avif"] {
+        if lower.ends_with(ext) { return true }
+    }
+    false
+}
+
+priv fn input_path(dir: str, src: str) -> str needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    if !safe_path(src) { fail Invalid { message: "Invalid source path '$src'." } }
+    let path = dir.clone()
+    let parts = src.split("/")
+    for i in 0..parts.len() {
+        path = std.path.join(path,parts[i])
+        let kind = std.sys.Fs.lstat(path)?.kind
+        if (i+1==parts.len() && kind!=.File) || (i+1<parts.len() && kind!=.Dir) {
+            fail Invalid { message: "Expected an ordinary file without symlinks at $src." }
+        }
+    }
+    move path
+}
+
+priv fn discover(dir: str, rel: str, mut files: Vec<str>, depth: i32)
+    needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let path = std.path.join(dir,rel)
+    if depth==0 && !std.sys.Fs.exists(path)? { return }
+    if depth>16 || std.sys.Fs.lstat(path)?.kind!=.Dir {
+        fail Invalid { message: "Expected an ordinary directory up to 16 levels deep at $rel." }
+    }
+    for entry in std.sys.Fs.list(path)? {
+        let name = entry.name
+        if name.starts_with(".") || name=="node_modules" { continue }
+        let src = "$rel/$name"
+        if entry.kind==.Dir { discover(dir,src,mut files,depth+1)?; continue }
+        if !src.ends_with(".md") && !is_image(src) { continue }
+        if files.len()>=4096 { fail Invalid { message: "Too many sources." } }
+        files.push(src.clone())
+    }
+}
+
+priv fn inventory(dir: str,site: Site) -> Vec<str> needs { std.sys.Fs } fails { Invalid, std.sys.IoError } {
+    let files: Vec<str> = []
+    for rel in ["docs","blog"] { discover(dir,rel,mut files,0)? }
+    files.sort()
+    let names: Vec<str> = ["README.md"]
+    for path in site.include {
+        if !path.ends_with(".md") { fail Invalid { message: "Expected a Markdown file at '$path'." } }
+        if !names.contains(path) { names.push(path.clone()) }
+    }
+    for path in site.assets {
+        if !is_image(path) { fail Invalid { message: "Expected a raster image at '$path'." } }
+        if !names.contains(path) { names.push(path.clone()) }
+    }
+    for path in files { if !names.contains(path) { names.push(path.clone()) } }
+    move names
+}
+
+priv fn route(src: str) -> str {
+    if src=="README.md" { return "index.html" }
+    if src.ends_with(".md") { return "${src[0..src.len()-3]}.html" }
+    src.clone()
+}
+
+test "routes retain nesting and image extensions" {
+    assert route("README.md")=="index.html" && route("blog/hello.md")=="blog/hello.html"
+    assert route("docs/art/a.png")=="docs/art/a.png"
+    assert !is_image("app.js") && !is_image("logo.svg")
+}

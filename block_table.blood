@@ -1,0 +1,72 @@
+namespace press
+
+// Ignore escaped separators and pipes inside matching runs of backticks.
+priv fn block_cells(row: str) -> Vec<str> {
+    let cells: Vec<str> = []
+    let i = if row.starts_with("|") { 1u64 } else { 0u64 }
+    let start = i
+    let ticks = 0u64
+    while i<row.len() {
+        let c = row.byte(i)
+        if c=='\\' && i+1<row.len() { i += 2; continue }
+        if c==96 {
+            let at = i
+            while i<row.len() && row.byte(i)==96 { i += 1 }
+            if ticks==0 { ticks = i-at }
+            else if ticks==i-at { ticks = 0 }
+            continue
+        }
+        if ticks==0 && c=='|' {
+            cells.push(row[start..i].trim().replace("\\|","|"))
+            start = i+1
+        }
+        i += 1
+    }
+    if start<row.len() { cells.push(row[start..].trim().replace("\\|","|")) }
+    move cells
+}
+
+priv fn block_alignment(rule: str) -> Option<str> {
+    let left = rule.starts_with(":")
+    let right = rule.ends_with(":")
+    let first = if left { 1u64 } else { 0u64 }
+    let end = if right { rule.len()-1 } else { rule.len() }
+    if first>=end { return .None }
+    for i in first..end { if rule.byte(i)!='-' { return .None } }
+    if left && right { return .Some(" class=\"align-center\"") }
+    if right { return .Some(" class=\"align-right\"") }
+    if left { return .Some(" class=\"align-left\"") }
+    .Some("")
+}
+
+priv fn block_row(mut out: str, ctx: Context, cells: Vec<str>, attrs: Vec<str>, tag: str)
+    fails { Invalid } {
+    out.push("<tr>")
+    for i in 0..attrs.len() {
+        let text = if i<cells.len() { inline(cells[i],ctx)? } else { "" }
+        out.push("<$tag${attrs[i]}>$text</$tag>")
+    }
+    out.push("</tr>\n")
+}
+
+priv fn block_table(mut flow: BlockFlow, ctx: Context, first: str) -> bool fails { Invalid } {
+    if flow.pos>=flow.lines.len() || !flow.lines[flow.pos].contains("|") { return false }
+    let rules = block_cells(flow.lines[flow.pos].trim())
+    if rules.is_empty() || rules.len()>128 { return false }
+    let attrs: Vec<str> = []
+    for rule in rules { attrs.push(block_alignment(rule) ?? return false) }
+    let headings = block_cells(first)
+    if headings.len()!=rules.len() { return false }
+    flow.pos += 1
+    flow.out.push("<div class=\"table-wrap\"><table><thead>\n")
+    block_row(mut flow.out,ctx,headings,attrs,"th")?
+    flow.out.push("</thead><tbody>\n")
+    while flow.pos<flow.lines.len() {
+        let row = flow.lines[flow.pos].trim()
+        if !row.contains("|") || block_start(row) { break }
+        block_row(mut flow.out,ctx,block_cells(row),attrs,"td")?
+        flow.pos += 1
+    }
+    flow.out.push("</tbody></table></div>\n")
+    true
+}

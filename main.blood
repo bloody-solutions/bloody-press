@@ -1,0 +1,64 @@
+namespace press
+
+priv const VERSION: str = "0.1.0"
+priv const HELP: str = r#"Bloody Press
+
+  bloody-press init "Site title"
+  bloody-press new first-post "Post title"
+  bloody-press check [ROOT] [--base URL] [--repo URL]
+  bloody-press build [ROOT] [--base URL] [--repo URL]
+  bloody-press benchmark
+  bloody-press --version
+
+Build reads README.md, docs/ and blog/. Output goes to ROOT/_site/.
+"#
+
+priv fn run(args: Vec<str>) needs { std.sys.Fs,std.sys.Clock,std.sys.Stdio,std.sys.Process,std.sys.Env }
+    fails { std.sys.IoError,Invalid } {
+    if args.is_empty() || args[0]=="--help" || args[0]=="help" { std.sys.Stdio.write_out(HELP)?; return }
+    let op = args[0]
+    if op=="--version" { std.sys.Stdio.write_out("Bloody Press $VERSION\n")?; return }
+    if op=="benchmark" && args.len()==1 { benchmark()?; return }
+    if op=="init" && args.len()==2 {
+        init_repo(".",args[1])?
+        std.sys.Stdio.write_out("Created bloody.press. Write guides under docs/ and posts under blog/.\n")?
+        return
+    }
+    if op=="new" && args.len()==3 {
+        let path = new_post(".",args[1],args[2])?
+        std.sys.Stdio.write_out("Created $path. Change draft to false when ready.\n")?
+        return
+    }
+    let usage = Invalid { message: HELP }
+    if op!="check" && op!="build" { fail usage }
+    let dir = "."
+    let base = ""
+    let repo = ""
+    let i = 1u64
+    if i<args.len() && !args[i].starts_with("-") { dir = args[i].clone(); i+=1 }
+    while i<args.len() {
+        if i+1==args.len() || args[i+1].is_empty() { fail usage }
+        if args[i]=="--base" && base.is_empty() { base = args[i+1].clone() }
+        else if args[i]=="--repo" && repo.is_empty() { repo = args[i+1].clone() }
+        else { fail usage }
+        i+=2
+    }
+    let book = collect(dir,settings(dir,base,repo)?)?
+    let count = book.pages.len()-book.first_post
+    let unit = if count==1 { "post" } else { "posts" }
+    let report = "${book.first_post} documents, $count $unit, ${book.images.len()} images"
+    if op=="build" {
+        publish(dir,book)?
+        std.sys.Stdio.write_out("$report written to $dir/_site/\n")?
+    } else { std.sys.Stdio.write_out("$report checked\n")? }
+}
+
+pub fn main() -> u8 needs { std.sys.Fs,std.sys.Clock,std.sys.Stdio,std.sys.Process,std.sys.Env } {
+    try {
+        run(std.os.args())?
+        0
+    } catch {
+        Invalid { message } => { std.sys.Stdio.eprintln("Bloody Press: $message"); 1 }
+        std.sys.IoError { path,kind } => { std.sys.Stdio.eprintln("Bloody Press: $path ($kind)"); 1 }
+    }
+}

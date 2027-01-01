@@ -1,0 +1,37 @@
+namespace press
+
+priv fn create_source(path: str,body: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let fd = std.sys.Fs.open(path,.CreateNew)?
+    let result = try std.sys.Fs.write_all(fd,body)
+    std.sys.Fs.close(move fd)?
+    result?
+}
+
+priv fn init_repo(dir: str,title: str) needs { std.sys.Fs } fails { Invalid,std.sys.IoError } {
+    if title.trim().is_empty() || title.contains("\n") || title.contains("\r") {
+        fail Invalid { message: "Give your publication a one-line name." }
+    }
+    let path = std.path.join(dir,"bloody.press")
+    let setup = "title = $title\n# base = https://example.com/manual\n# repo = https://github.com/example/project\n"
+    create_source(path,setup)?
+    let home = std.path.join(dir,"README.md")
+    if !std.sys.Fs.exists(home)? {
+        create_source(home,"# $title\n\nWrite your introduction here. Add a guide in `docs/` or create a post.\n")?
+    }
+}
+
+priv fn new_post(dir: str,name: str,title: str) -> str needs { std.sys.Fs,std.sys.Clock } fails { Invalid,std.sys.IoError } {
+    if !safe_name(name) || name.contains(".") || name=="index" || name!=slug(name) {
+        fail Invalid { message: "Use a lowercase slug such as first-release." }
+    }
+    if title.trim().is_empty() || title.contains("\n") || title.contains("\r") {
+        fail Invalid { message: "Give the post a one-line title." }
+    }
+    let day = std.time.format_date(std.time.utc(std.sys.Clock.wall()).date)
+    let folder = std.path.join(dir,"blog")
+    if !std.sys.Fs.exists(folder)? { std.sys.Fs.create_dir(folder)? }
+    if std.sys.Fs.lstat(folder)?.kind!=.Dir { fail Invalid { message: "Use a regular blog directory." } }
+    let path = std.path.join(folder,"$name.md")
+    create_source(path,"---\ndate: $day\ndraft: true\n---\n\n# $title\n\n")?
+    move path
+}

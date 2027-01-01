@@ -1,0 +1,32 @@
+name: Bloody Press
+description: Build a static site and blog from the repository Markdown.
+inputs:
+  base:
+    description: Published HTTPS URL without a trailing slash. Defaults to the project configuration.
+    required: false
+    default: ''
+runs:
+  using: composite
+  steps:
+    - uses: anomalyco/blood/.github/actions/setup-blood@c28f09053cb2fdabfd3bd6ee6aa8222ad3614309 # v0.0.30
+      with:
+        version: '0.0.30'
+    - name: Build Bloody Press
+      shell: bash
+      env:
+        BLOOD_CC: /usr/bin/clang-19
+      run: |
+        if [ ! -x "$BLOOD_CC" ]; then
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang-19
+        fi
+        make -C "$GITHUB_ACTION_PATH" all
+    - name: Build the publication
+      shell: bash
+      env:
+        PRESS_BASE: ${{ inputs.base }}
+      run: |
+        args=()
+        if [[ -n "$PRESS_BASE" ]]; then args+=(--base "$PRESS_BASE"); fi
+        "$GITHUB_ACTION_PATH/build/bloody-press" build "${args[@]}"
+        chmod -R u+rwX,go+rX _site

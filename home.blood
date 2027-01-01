@@ -1,0 +1,35 @@
+namespace press
+
+priv fn guides(book: Book) -> str {
+    let out = "<section id=\"guides\"><div class=\"line\"><h2>Guides</h2></div><div class=\"cards\">"
+    for i in 1..book.first_post {
+        let p = book.pages[i]
+        out.push("<a class=\"card\" href=\"${p.url}\">${glyph(i)}$ARROW")
+        out.push("<h3>${html_escape(p.title)}</h3><p>${html_escape(p.desc)}</p></a>")
+    }
+    out.push("</div></section>")
+    move out
+}
+
+priv fn home(book: Book) -> str {
+    let site = book.site
+    let hero = if site.headline.is_empty() { site.title.clone() } else { site.headline.clone() }
+    let parts = std.text.splitn(hero,"|",2)
+    let out = "<div class=\"wide\"><section class=\"hero\"><div><h1>${html_escape(parts[0].trim())}"
+    if parts.len()==2 { out.push("<br><em>${html_escape(parts[1].trim())}</em>") }
+    out.push("</h1><p>${html_escape(site.desc)}</p><div class=\"actions\">")
+    if book.first_post>1 {
+        out.push("<a class=\"primary\" href=\"${book.pages[1].url}\">Get started $ARROW</a>")
+    }
+    if book.pages.len()>book.first_post {
+        out.push("<a class=\"secondary\" href=\"blog/index.html\">Read the blog</a>")
+    }
+    out.push("</div></div>$COVER</section>")
+    if book.first_post>1 { out.push(guides(book)) }
+    if book.pages.len()>book.first_post {
+        out.push("<section><div class=\"line\"><h2>Latest posts</h2><a href=\"blog/index.html\">All posts $ARROW</a></div>")
+        out.push("${articles(book,"",3)}</section>")
+    }
+    out.push("<article class=\"prose about\">${book.pages[0].html}</article></div>")
+    move out
+}

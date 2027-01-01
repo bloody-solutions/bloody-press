@@ -1,0 +1,78 @@
+namespace press
+
+priv struct BlockFlow {
+    lines: Vec<str>
+    pos: u64 = 0
+    out: str = ""
+    ids: Map<str, u64>
+}
+
+priv fn block_atx(s: str) -> u64 {
+    let n = 0u64
+    while n<s.len() && s.byte(n)=='#' { n += 1 }
+    if n>6 || n==s.len() || (s.byte(n)!=' ' && s.byte(n)!=9) { 0 } else { n }
+}
+
+priv fn block_id(mut flow: BlockFlow, base: str) -> str {
+    let candidate = base.clone()
+    let count = flow.ids.get(base) ?? 0
+    while flow.ids.contains(candidate) {
+        count += 1
+        candidate = "$base-$count"
+    }
+    flow.ids.insert(base.clone(), count)
+    if count>0 { flow.ids.insert(candidate.clone(), 0) }
+    move candidate
+}
+
+priv fn block_heading(mut flow: BlockFlow, mut page: Page, ctx: Context, s: str, n: u64)
+    fails { Invalid } {
+    let label = s[n..].trim()
+    let end = label.len()
+    while end>0 && label.byte(end-1)=='#' { end -= 1 }
+    if end>0 && end<label.len() && label.byte(end-1)==' ' { label = label[0..end].trim() }
+    if n==1 && flow.out.is_empty() && label==page.title { return }
+    let level = if n==1 { 2i32 } else { n.to_i32() }
+    let id = block_id(mut flow,slug(label))
+    let safe = html_escape(id)
+    let text = inline(label,ctx)?
+    flow.out.push("<h$level id=\"$safe\">$text</h$level>\n")
+    page.toc.push(Heading { label, id, level })
+}
+
+priv fn block_start(s: str) -> bool {
+    block_atx(s)>0 || block_fence(s)>=3 || s.starts_with(">") || block_rule(s) || block_marker(s)>0
+}
+
+priv fn render(mut page: Page, ctx: Context) fails { Invalid } {
+    let flow = BlockFlow { lines: page.raw.lines(), ids: Map.new() }
+    page.toc = []
+    while flow.pos<flow.lines.len() {
+        let line = flow.lines[flow.pos].trim()
+        flow.pos += 1
+        if line.is_empty() { continue }
+        let heading = block_atx(line)
+        if heading!=0 { block_heading(mut flow,mut page,ctx,line,heading)?; continue }
+        let ticks = block_fence(line)
+        if ticks>=3 { block_code(mut flow,line,ticks); continue }
+        if block_rule(line) { flow.out.push("<hr>\n"); continue }
+        if line.starts_with(">") { block_quote(mut flow,ctx,line)?; continue }
+        if block_marker(line)>0 {
+            flow.pos -= 1
+            block_list(mut flow,ctx,0)?
+            continue
+        }
+        if line.contains("|") && block_table(mut flow,ctx,line)? { continue }
+        let body = line.clone()
+        while flow.pos<flow.lines.len() {
+            let tail = flow.lines[flow.pos].trim()
+            if tail.is_empty() || block_start(tail) { break }
+            body.push(" ")
+            body.push(tail)
+            flow.pos += 1
+        }
+        let text = inline(body,ctx)?
+        flow.out.push("<p>$text</p>\n")
+    }
+    page.html = move flow.out
+}

@@ -1,0 +1,99 @@
+namespace press
+
+test "initialisation keeps an existing README and new posts start private" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("press-init-")?
+        let dir = temp.path()
+        defer std.r#test.TempDir.close_quiet(move temp)
+        create_source("$dir/README.md","# Hello\n\nExisting content")?
+        init_repo(dir,"Test site")?
+        let p: Option<()> = try init_repo(dir,"Replacement"); assert p.is_none()
+        let post = new_post(dir,"news","Private news")?
+        let p: Option<str> = try new_post(dir,"news","Replacement"); assert p.is_none()
+        assert std.sys.Fs.read_text(post)?.contains("draft: true")
+        let book = collect(dir,settings(dir,"https://example.org/manual","")?)?
+        assert book.site.title=="Test site" && book.pages.len()==1 && book.first_post==1
+        assert book.pages[0].html.contains("Existing content")
+        assert !std.sys.Fs.exists("$dir/_site")?
+        publish(dir,book)?
+        assert !std.sys.Fs.exists("$dir/_site/blog")? && !std.sys.Fs.exists("$dir/_site/feed.xml")?
+    }
+}
+
+test "rebuilding after removal unpublishes the article, archive and feed" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("press-rebuild-")?
+        let dir = temp.path()
+        defer std.r#test.TempDir.close_quiet(move temp)
+        init_repo(dir,"The journal")?
+        let site = settings(dir,"https://example.org/manual","")?
+        write_page(dir,"blog/release.md","---\ndate: 2026-04-04\n---\n# First release\n\n[Archive](index.html) [Feed](../feed.xml)")?
+        publish(dir,collect(dir,site)?)?
+        assert std.sys.Fs.exists("$dir/_site/blog/index.html")?
+        let post = std.sys.Fs.read_text("$dir/_site/blog/release.html")?
+        assert post.contains("href=\"../blog/index.html\"") && post.contains("href=\"../feed.xml\"")
+        assert std.sys.Fs.read_text("$dir/_site/feed.xml")?.contains("https://example.org/manual/blog/release.html")
+        std.sys.Fs.remove("$dir/blog/release.md")?
+        publish(dir,collect(dir,site)?)?
+        assert std.sys.Fs.exists("$dir/_site/index.html")?
+        assert !std.sys.Fs.exists("$dir/_site/blog")? && !std.sys.Fs.exists("$dir/_site/feed.xml")?
+    }
+}
+
+test "foreign output and a busy staging directory are never overwritten" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("press-protect-")?
+        let dir = temp.path()
+        defer std.r#test.TempDir.close_quiet(move temp)
+        init_repo(dir,"My site")?
+        let book = collect(dir,Site {})?
+        write_page(dir,".bloody-press-stage/busy","wait")?
+        let p: Option<()> = try publish(dir,book); assert p.is_none()
+        assert std.sys.Fs.read_text("$dir/.bloody-press-stage/busy")?=="wait"
+        std.sys.Fs.remove_tree("$dir/.bloody-press-stage")?
+        write_page(dir,"_site/.bloody-press","foreign")?
+        let p: Option<()> = try publish(dir,book); assert p.is_none()
+        assert std.sys.Fs.read_text("$dir/_site/.bloody-press")?=="foreign"
+    }
+}
+
+test "reject published links to drafts and conflicting output routes" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("press-routes-")?
+        let dir = temp.path()
+        defer std.r#test.TempDir.close_quiet(move temp)
+        init_repo(dir,"My site")?
+        let _ = new_post(dir,"next","Next")?
+        let site = settings(dir,"","https://github.com/example/project")?
+        write_page(dir,"docs/a.md","[Secret](../blog/next.md)")?
+        let p: Option<Book> = try collect(dir,site); assert p.is_none()
+        std.sys.Fs.remove("$dir/docs/a.md")?
+        write_page(dir,"blog/index.md","---\ndate: 2026-04-03\n---\n# Reserved")?
+        let p: Option<Book> = try collect(dir,site); assert p.is_none()
+        std.sys.Fs.remove("$dir/blog/index.md")?
+        write_page(dir,"docs/ab.md","# First")?
+        write_page(dir,"docs/AB.md","# Second")?
+        let p: Option<Book> = try collect(dir,site); assert p.is_none()
+    }
+}
+
+test "copy only linked images and preserve the last build on a failed copy" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("press-media-")?
+        let dir = temp.path()
+        defer std.r#test.TempDir.close_quiet(move temp)
+        init_repo(dir,"Manual")?
+        write_page(dir,"docs/sub/use.md","[Home](../../README.md)\n\n![Map](../map.png?v=2)")?
+        write_page(dir,"docs/map.png","public")?
+        write_page(dir,"docs/spare.png","private")?
+        let book = collect(dir,Site {})?
+        publish(dir,book)?
+        let html = std.sys.Fs.read_text("$dir/_site/docs/sub/use.html")?
+        assert html.contains("href=\"../../index.html\"") && html.contains("src=\"../../docs/map.png?v=2\"")
+        assert !std.sys.Fs.exists("$dir/_site/docs/spare.png")?
+        std.sys.Fs.remove("$dir/docs/map.png")?
+        let p: Option<()> = try publish(dir,book); assert p.is_none()
+        assert std.sys.Fs.read_text("$dir/_site/docs/map.png")?=="public"
+        assert !std.sys.Fs.exists("$dir/.bloody-press-stage")?
+    }
+}

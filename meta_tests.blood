@@ -1,0 +1,55 @@
+namespace press
+
+test "front matter supports CRLF, UTF-8, quoted values and colons in titles" {
+    let source = "\u{feff}---\r\n# draft notes\r\ntitle: 'Release: été'\r\n"
+    source.push("description: A new version\r\nauthor: \"A & B\"\r\n")
+    source.push("date: 2024-02-29\r\ntag: Linux\r\ndraft: false\r\n---\r\n# Previous\r\n\r\nBody")
+    let p = parse_page("blog/new.md","blog/new.html",source)?
+    assert p.title=="Release: été" && p.date=="2024-02-29"
+    assert p.author=="A & B" && p.tag=="Linux" && !p.draft
+    assert p.desc=="A new version" && p.raw.trim()=="Body"
+}
+
+test "first heading, filename and plain intro provide defaults" {
+    let text = "# Linux\n\nRead [desktop](DESKTOP.md)\nand try **Files**.\n\nMore."
+    let p = parse_page("README.md","index.html",text)?
+    assert p.title=="Linux" && p.raw==text && p.date.is_empty()
+    assert p.desc=="Read desktop and try Files."
+    let post = parse_page("blog/sub/2027-01-01-first-post.md","blog/post.html","Hello")?
+    assert post.title=="First post" && post.date=="2027-01-01" && post.desc=="Hello"
+    let doc = parse_page("docs/guide.md","docs/guide.html","---\ndate: 2027-01-01\n---\n# Guide")?
+    assert doc.title=="Guide" && doc.date.is_empty()
+}
+
+test "invalid dates and malformed metadata fail instead of publishing silently" {
+    for s in ["2027-02-29","2027-1-01","0000-11-02","2028-13-01","2024-03-32","bad"] {
+        assert (try parse_page("blog/new.md","new.html","---\ndate: $s\n---\nx")).is_err()
+    }
+    assert (try parse_page("blog/new.md","new.html","# No date")).is_err()
+    for s in ["draft: yes","draft:","draft true","darft: true","draft: true\ndraft: false","tag: 'old"] {
+        assert (try parse_page("README.md","index.html","---\n$s\n---\nx")).is_err()
+    }
+    assert (try parse_page("README.md","index.html","---\ndraft: true\nx")).is_err()
+}
+
+test "excerpts stop before a split UTF-8 scalar" {
+    let text = ""
+    for _ in 0..100i32 { text.push("🙂") }
+    let post = parse_page("blog/2027-01-01-hey.md","blog/hey.html",text)?
+    assert post.desc.ends_with("🙂…") && post.desc.len()<=180
+}
+
+test "RSS links stay under the project and descriptions preserve literal markup" {
+    let site = Site { title: "News & notes",base: "https://example.org/project" }
+    let doc = parse_page("docs/x.md","docs/x.html","# No feed")?
+    let draft = parse_page("blog/2026-03-12-a.md","blog/a.html","---\ndraft: true\n---\n# Secret")?
+    let text = "---\ntag: News\nauthor: Éva\ndescription: <img>\n---\n# Me & You\n"
+    let post = parse_page("blog/2027-01-01-b.md","blog/b.html",text)?
+    let xml = rss(site,[doc,draft,post])
+    assert xml.contains("<link>https://example.org/project/blog/b.html</link>")
+    assert xml.contains("<pubDate>Fri, 01 Jan 2027 00:00:00 GMT</pubDate>")
+    assert xml.contains("<dc:creator>Éva</dc:creator>") && xml.contains("<category>News</category>")
+    assert xml.contains("<title>Me &amp; You</title>") && xml.contains("&amp;lt;img&amp;gt;")
+    assert !xml.contains("Secret") && !xml.contains("No feed")
+    assert meta_xml("A\u{0001}B")=="AB"
+}

@@ -1,0 +1,55 @@
+namespace press
+
+priv fn block_test_page(raw: str) -> Page fails { Invalid } {
+    let p = Page { src: "README.md", url: "index.html", title: "Test", raw: raw.clone() }
+    let ctx = Context { src: p.src.clone(), root: "" }
+    render(mut p,ctx)?
+    move p
+}
+
+test "initial page heading is omitted and repeated anchors remain unique" {
+    let p = block_test_page("\n# Test\n\n## Steps ##\n### Steps\n## Steps-1\n## Steps")?
+    assert !p.html.contains("Test") && p.toc.len()==4
+    assert p.toc[0].label=="Steps" && p.toc[0].level==2
+    assert p.toc[1].level==3 && p.toc[1].id=="steps-1"
+    assert p.toc[2].id=="steps-1-1" && p.toc[3].id=="steps-2"
+}
+
+test "paragraphs join wrapped lines, keep Unicode and escape HTML" {
+    let p = block_test_page("Éire\nA&B\n\n* * *\n<script>alert(1)</script>")?
+    assert p.html.contains("<p>Éire A&amp;B</p>\n<hr>")
+    assert !p.html.contains("<script>") && p.html.contains("&lt;script&gt;")
+}
+
+test "fenced source keeps indentation, escapes HTML and requires the opening run length" {
+    let p = block_test_page("````blood extra\n  <tag>\n```\n# Hidden\n````\n## Visible")?
+    assert p.html.contains("<pre><code class=\"language-blood\">  &lt;tag&gt;\n```\n# Hidden\n")
+    assert p.toc.len()==1 && p.toc[0].label=="Visible"
+    let raw = block_test_page("~~~a\"b\n</pre>")?
+    assert raw.html=="<pre><code>&lt;/pre&gt;\n</code></pre>\n"
+}
+
+test "tables accept optional outer separators, alignments, pipes and short rows" {
+    let p = block_test_page("A | B | C\n:-- | :-: | ---:\n| 2 | 3 | 4 |\n5 | 6\n\nDone")?
+    assert p.html.contains("<th class=\"align-left\">A</th>")
+    assert p.html.contains("<td class=\"align-center\">3</td>")
+    assert p.html.contains("<td class=\"align-right\"></td>")
+    assert p.html.ends_with("</table></div>\n<p>Done</p>\n")
+    let cells = block_cells("| A\\|B | `x|y` | ``q|`w`` |")
+    assert cells.len()==3 && cells[0]=="A|B" && cells[1]=="`x|y`" && cells[2]=="``q|`w``"
+    assert !(block_test_page("A | B\n---|x")?).html.contains("<table>")
+}
+
+test "ordered and nested task lists permit continuation lines and cleanly terminate" {
+    let p = block_test_page("4. Start\n  now\n  - [x] A\n  - [ ] B\n5. End\n---\nDone")?
+    assert p.html.starts_with("<ol start=\"4\">\n<li>Start now<ul>")
+    assert p.html.contains("disabled checked> A") && p.html.contains("disabled> B")
+    assert p.html.contains("</ul>\n</li>\n<li>End</li>\n</ol>\n<hr>\n<p>Done</p>")
+}
+
+test "quoted paragraphs and alerts end before ordinary text" {
+    let p = block_test_page("> [!TIP]\n> Try it\n>\n> Again\nNext\n> Plain")?
+    assert p.html.contains("<blockquote class=\"callout tip\">")
+    assert p.html.contains("<p>Try it</p><p>Again</p></blockquote>")
+    assert p.html.ends_with("<p>Next</p>\n<blockquote><p>Plain</p></blockquote>\n")
+}

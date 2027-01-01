@@ -1,0 +1,59 @@
+namespace press
+
+priv fn inline_run(s: str,i: u64,c: u8) -> u64 {
+    let n = 1u64
+    while inline_byte(s,i+n)==c { n+=1 }
+    n
+}
+
+priv fn inline_word(c: u8) -> bool {
+    c>=128 || std.text.is_ascii_alnum(c)
+}
+
+priv fn inline_end(s: str,start: u64,n: u64,c: u8) -> u64 {
+    let i = start
+    while i<s.len() && i-start<16384 {
+        if c!='`' && s.byte(i)=='\\' { i+=2; continue }
+        if c!='`' && s.byte(i)=='`' {
+            let ticks = inline_run(s,i,'`')
+            let end = inline_end(s,i+ticks,ticks,'`')
+            i = if end<s.len() { end+ticks } else { i+ticks }
+            continue
+        }
+        if s.byte(i)!=c { i+=1; continue }
+        let count = inline_run(s,i,c)
+        if count==n && i>start {
+            if c=='`' { return i }
+            if !std.text.is_ascii_space(s.byte(i-1)) && (c!='_' || !inline_word(inline_byte(s,i+n))) {
+                return i
+            }
+        }
+        i+=count
+    }
+    s.len()
+}
+
+priv fn inline_span(s: str,i: u64,n: u64,ctx: Context,depth: u64,links: bool)
+    -> Option<InlineToken> fails { Invalid } {
+    let c = s.byte(i)
+    if c!='`' {
+        if n>3 || (c=='~' && n!=2) || std.text.is_ascii_space(inline_byte(s,i+n)) { return .None }
+        if c=='_' && i>0 && inline_word(s.byte(i-1)) { return .None }
+    }
+    let j = inline_end(s,i+n,n,c)
+    if j>=s.len() { return .None }
+    let raw = s[i+n..j].clone()
+    if c=='`' {
+        let text = raw.replace("\n"," ")
+        if text.starts_with(" ") && text.ends_with(" ") && !text.trim().is_empty() {
+            text = text[1..text.len()-1].clone()
+        }
+        return .Some(InlineToken { end: j+n,html: "<code>${html_escape(text)}</code>" })
+    }
+    let body = inline_walk(raw,ctx,depth+1,links)?
+    let html = if c=='~' { "<del>$body</del>" }
+        else if n==1 { "<em>$body</em>" }
+        else if n==2 { "<strong>$body</strong>" }
+        else { "<em><strong>$body</strong></em>" }
+    .Some(InlineToken { end: j+n,html })
+}

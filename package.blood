@@ -1,0 +1,6 @@
+Package {
+    name: "press"
+    version: "0.1.0"
+    entry: "press.main"
+    toolchain: "0.0.30"
+}

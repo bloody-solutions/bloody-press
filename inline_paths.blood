@@ -1,0 +1,86 @@
+namespace press
+
+// Resolve against the source, then relativise from the output. The two
+// directories can differ, especially for README files and blog posts.
+priv fn inline_normal(path: str, ctx: Context) -> str fails { Invalid } {
+    let bad = Invalid { message: "${ctx.src} has an unsafe local link '$path'." }
+    let decoded = ""
+    std.enc.push_percent_decode(mut decoded, path) ?? fail bad
+    if decoded.starts_with("//") { fail bad }
+    for ch in decoded.chars() {
+        if ch < 32 || ch == 127 || ch == '\\' || ch == ':' { fail bad }
+    }
+    let parts: Vec<str> = []
+    if !decoded.starts_with("/") {
+        parts = ctx.src.split("/")
+        let _ = parts.pop() ?? fail bad
+    }
+    for p in decoded.split("/") {
+        if p == ".." {
+            let _ = parts.pop() ?? fail bad
+        } else if p != "." && !p.is_empty() {
+            parts.push(p.clone())
+        }
+    }
+    std.text.join(parts,"/")
+}
+
+priv fn inline_remote(lower: str) -> bool {
+    let n: u64 = if lower.starts_with("https://") { 8 } else if lower.starts_with("http://") { 7 } else { 0 }
+    if n==0 || lower.len()<=n { return false }
+    let c = lower.byte(n)
+    c!='/' && c!='?' && c!='#'
+}
+
+priv fn inline_route(path: str, ctx: Context, image: bool) -> str fails { Invalid } {
+    let key = inline_normal(path,ctx)?
+    let dir = path.ends_with("/") || key.is_empty() || path=="." || path==".."
+    let prefix = if key.is_empty() { "" } else { "$key/" }
+    let home = "${prefix}index.html"
+    let readme = "${prefix}README.md"
+    let fallback = ""
+    let markdown = std.text.ascii_lower_str(key).ends_with(".md")
+    for r in ctx.routes {
+        if r.src==key || r.url==key {
+            if image && !is_image(r.src) { break }
+            return "${ctx.root}${r.url}"
+        }
+        // A repository directory link can omit the trailing slash.
+        if !markdown && !image {
+            if r.url==home || (r.src==readme && fallback.is_empty()) { fallback = r.url.clone() }
+            if r.src.starts_with(prefix) { dir = true }
+        }
+    }
+    if !fallback.is_empty() { return "${ctx.root}$fallback" }
+    if image || markdown || !inline_remote(ctx.repo) {
+        fail Invalid { message: "${ctx.src} links to unpublished '$path'." }
+    }
+    // Source code lives in Git, outside the generated site.
+    let encoded = ""
+    std.enc.push_percent(mut encoded,key,.Path)
+    let kind = if dir { "tree" } else { "blob" }
+    "${ctx.repo}/$kind/${ctx.branch}/$encoded"
+}
+
+priv fn inline_url(url: str, ctx: Context, image: bool) -> str fails { Invalid } {
+    let bad = Invalid { message: "${ctx.src} has an unsafe or empty link." }
+    if url.is_empty() || url.starts_with("//") { fail bad }
+    for c in url.chars() {
+        if c<33 || c==127 || c=='\\' || c=='"' || c=='<' || c=='>' { fail bad }
+    }
+    let lower = std.text.ascii_lower_str(url)
+    if inline_remote(lower) { return url.clone() }
+    if !image && lower.starts_with("mailto:") && url.len()>7 { return url.clone() }
+    let cut = url.len()
+    for i in 0..url.len() {
+        let c = url.byte(i)
+        if c=='#' || c=='?' { cut = i; break }
+        if c==':' { fail bad }
+    }
+    if cut==0 {
+        if image { fail bad }
+        return url.clone()
+    }
+    let local = inline_route(url[0..cut],ctx,image)?
+    "$local${url[cut..]}"
+}

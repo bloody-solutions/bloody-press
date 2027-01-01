@@ -1,0 +1,55 @@
+namespace press
+
+priv fn html_escape(s: str) -> str {
+    s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;")
+        .replace("\"","&quot;").replace("'","&#39;")
+}
+
+priv fn slug(label: str) -> str {
+    let lower = std.text.ascii_lower_str(label)
+    let id = ""
+    for c in lower.chars() {
+        if c==' ' || c==9 { id.push("-") }
+        else if c>=128 || (c>=97 && c<=122) || (c>=48 && c<=57) || c=='-' || c=='_' {
+            id.push_char(c)
+        }
+    }
+    if id.is_empty() { "section" } else { move id }
+}
+
+priv fn safe_name(name: str) -> bool {
+    if name.is_empty() || name.len()>180 || name.starts_with(".") { return false }
+    for c in name.chars() {
+        if c>=128 { continue }
+        if (c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') { continue }
+        if c!='-' && c!='_' && c!='.' { return false }
+    }
+    true
+}
+
+priv fn safe_path(path: str) -> bool {
+    if path.len()>1024 { return false }
+    for part in path.split("/") { if !safe_name(part) { return false } }
+    true
+}
+
+priv fn prefix(url: str) -> str {
+    let s = ""
+    for ch in url.chars() { if ch=='/' { s.push("../") } }
+    move s
+}
+
+priv fn site_url(s: str) -> bool {
+    if !s.starts_with("https://") || s.len()<=8 || s.ends_with("/") { return false }
+    let parts = s[8..].clone().split("/")
+    for p in parts { if !safe_name(p) { return false } }
+    true
+}
+
+test "escape attribute text and reject unsafe publish paths" {
+    assert html_escape("\"'<>&")=="&quot;&#39;&lt;&gt;&amp;"
+    assert !safe_path("../secret.md") && !safe_path("docs/.draft/file")
+    assert !site_url("javascript:alert") && site_url("https://example.org/doc")
+    assert prefix("doc/sub/one.html")=="../../"
+    assert slug("Café & tea!")=="café--tea"
+}

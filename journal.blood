@@ -1,0 +1,34 @@
+namespace press
+
+priv fn short_day(date: str) -> str {
+    let d = std.time.parse_date(date) ?? return date.clone()
+    "${d.day.to_i32()} ${std.time.month_short(d.month)} ${d.year}"
+}
+
+priv fn byline(p: Page) -> str {
+    let label = "<div class=\"byline\"><time datetime=\"${p.date}\">${short_day(p.date)}</time>"
+    if !p.author.is_empty() { label.push("<span>${html_escape(p.author)}</span>") }
+    if !p.tag.is_empty() { label.push("<em>${html_escape(p.tag)}</em>") }
+    label.push("</div>")
+    move label
+}
+
+priv fn articles(book: Book,root: str,limit: u64) -> str {
+    let rows = "<div class=\"posts\">"
+    for i in book.first_post..book.pages.len() {
+        if i-book.first_post>=limit { break }
+        let p = book.pages[i]
+        rows.push("<a class=\"entry\" href=\"$root${p.url}\"><div>${byline(p)}")
+        rows.push("<h2>${html_escape(p.title)}</h2><p>${html_escape(p.desc)}</p></div>$ARROW</a>")
+    }
+    rows.push("</div>")
+    move rows
+}
+
+priv fn blog_index(book: Book) -> str {
+    let p = Page { src: "", url: "blog/index.html", title: "Blog", desc: book.site.desc.clone() }
+    let body = "<section class=\"journal\"><div class=\"line\"><h1>Blog</h1>"
+    if !book.site.base.is_empty() { body.push("<a href=\"../feed.xml\">$FEED Subscribe via RSS</a>") }
+    body.push("</div>${articles(book,"../",book.pages.len())}</section>")
+    frame(book,p,"Blog",body)
+}

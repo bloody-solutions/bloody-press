@@ -1,0 +1,65 @@
+namespace press
+
+priv fn contents(p: Page) -> str {
+    if p.toc.is_empty() { return "" }
+    let links = "<aside><nav aria-label=\"On this page\"><b>On this page</b>"
+    for h in p.toc {
+        if h.level>3 { continue }
+        let text = html_escape(meta_plain(h.label))
+        links.push("<a class=\"level${h.level}\" href=\"#${html_escape(h.id)}\">$text</a>")
+    }
+    links.push("</nav></aside>")
+    move links
+}
+
+priv fn sidebar(book: Book,idx: u64) -> str {
+    let root = prefix(book.pages[idx].url)
+    let links = "<nav class=\"sidenav\" aria-label=\"All documents\"><b>Documentation</b>"
+    for i in 0..book.first_post {
+        let p = book.pages[i]
+        let label = if i==0 { "Overview" } else { html_escape(p.title) }
+        let here = if i==idx { " aria-current=\"page\"" } else { "" }
+        links.push("<a$here href=\"$root${p.url}\">$label</a>")
+    }
+    links.push("</nav>")
+    "<div class=\"rail\">$links</div><details class=\"mobile\"><summary>All guides</summary>$links</details>"
+}
+
+priv fn pager(book: Book,idx: u64) -> str {
+    let post = idx>=book.first_post
+    let low = if post { book.first_post } else { 0u64 }
+    let high = if post { book.pages.len() } else { book.first_post }
+    let root = prefix(book.pages[idx].url)
+    let out = "<div class=\"pager\">"
+    if idx>low {
+        let prev = book.pages[idx-1]
+        let head = if post { "Newer post" } else { "Previous" }
+        out.push("<a href=\"$root${prev.url}\"><small>← $head</small>${html_escape(prev.title)}</a>")
+    }
+    if idx+1<high {
+        let next = book.pages[idx+1]
+        let head = if post { "Older post" } else { "Next" }
+        out.push("<a class=\"next\" href=\"$root${next.url}\"><small>$head →</small>${html_escape(next.title)}</a>")
+    }
+    out.push("</div>")
+    move out
+}
+
+priv fn document(book: Book,i: u64) -> str {
+    let p = book.pages[i]
+    if i==0 && book.site.hub { return frame(book,p,"",home(book)) }
+    let post = i>=book.first_post
+    let kind = if post { "Blog" } else { "Docs" }
+    let title = html_escape(p.title)
+    let out = if post {
+        "<div class=\"reading\"><div><a class=\"back\" href=\"${prefix(p.url)}blog/index.html\">← All posts</a>"
+    } else { "<div class=\"wide layout\">${sidebar(book,i)}<div>" }
+    if post { out.push(byline(p)) }
+    out.push("<article class=\"prose\"><h1 id=\"${html_escape(slug(p.title))}\">$title</h1>${p.html}</article>")
+    if !book.site.repo.is_empty() {
+        let src = "${book.site.repo}/blob/${book.site.branch}/${p.src}"
+        out.push("<a class=\"source\" href=\"${html_escape(src)}\">View Markdown $ARROW</a>")
+    }
+    out.push("${pager(book,i)}</div>${contents(p)}</div>")
+    frame(book,p,kind,out)
+}

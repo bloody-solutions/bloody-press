@@ -1,0 +1,6 @@
+title = Bloody Press
+description = Turn the Markdown in your repository into a fast documentation site and blog. No separate CMS needed.
+headline = Docs and blogs, | straight from Git.
+home = hub
+base = https://bloody-solutions.github.io/bloody-press
+repo = https://github.com/bloody-solutions/bloody-press

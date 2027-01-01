@@ -1,0 +1,71 @@
+namespace press
+
+priv struct Book {
+    site: Site
+    pages: Vec<Page> = []
+    first_post: u64 = 0
+    images: Vec<str> = []
+}
+
+priv fn settings(dir: str,base: str,repo: str) -> Site needs { std.sys.Fs } fails { Invalid,std.sys.IoError } {
+    let path = std.path.join(dir,"bloody.press")
+    let site = if std.sys.Fs.exists(path)? { config(read_input(path)?)? } else { Site {} }
+    if !base.is_empty() { site.base = base.clone() }
+    if !repo.is_empty() { site.repo = repo.clone() }
+    validate_site(site)?
+    move site
+}
+
+priv fn collect(dir: str,site: Site) -> Book needs { std.sys.Fs } fails { Invalid,std.sys.IoError } {
+    let book = Book { site: site.clone() }
+    let posts: Vec<Page> = []
+    let routes: Vec<Route> = []
+    let used: Set<str> = Set.new()
+    let _ = used.insert("blog/index.html")
+    for src in inventory(dir,site)? {
+        let path = input_path(dir,src)?
+        let url = route(src)
+        if is_image(src) {
+            if std.sys.Fs.lstat(path)?.len>16777216 { fail Invalid { message: "Image exceeds 16 MiB at $src." } }
+        } else {
+            let p = parse_page(src,url,read_input(path)?)?
+            if p.draft {
+                if src=="README.md" { fail Invalid { message: "README.md cannot be a draft." } }
+                continue
+            }
+            if p.date.is_empty() { book.pages.push(move p) } else { posts.push(move p) }
+        }
+        if !used.insert(std.text.ascii_lower_str(url)) {
+            fail Invalid { message: "Duplicate or reserved output '$url'." }
+        }
+        routes.push(Route { src: src.clone(),url })
+    }
+    book.first_post = book.pages.len()
+    posts.sort_by { a,b => if a.date==b.date { std.text.cmp(a.src,b.src) } else { std.text.cmp(b.date,a.date) } }
+    book.pages.append_move(move posts)
+    if book.first_post<book.pages.len() {
+        routes.push(Route { src: "blog/index.html",url: "blog/index.html" })
+        if !site.base.is_empty() { routes.push(Route { src: "feed.xml",url: "feed.xml" }) }
+    }
+    let ctx = Context { src: "", root: "", repo: site.repo.clone(), branch: site.branch.clone(), routes }
+    let images: Set<str> = Set.new()
+    for i in 0..book.pages.len() {
+        ctx.src = book.pages[i].src.clone()
+        ctx.root = prefix(book.pages[i].url)
+        render(mut book.pages[i],ctx)?
+        // A private draft's unreferenced images must stay out of the public tree.
+        for r in ctx.routes {
+            if is_image(r.src) && !images.contains(r.src) {
+                let key = "=\"${ctx.root}${r.url}"
+                for end in ["\"","#","?"] {
+                    if book.pages[i].html.contains("$key$end") && images.insert(r.src.clone()) {
+                        book.images.push(r.src.clone())
+                    }
+                }
+            }
+        }
+    }
+    if book.site.title.is_empty() { book.site.title = book.pages[0].title.clone() }
+    if book.site.desc.is_empty() { book.site.desc = book.pages[0].desc.clone() }
+    move book
+}

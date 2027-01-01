@@ -1,0 +1,34 @@
+namespace press
+
+priv fn inline_auto(s: str,i: u64,ctx: Context) -> Option<InlineToken> fails { Invalid } {
+    let angle = s.byte(i)=='<'
+    let start = if angle { i+1 } else { i }
+    if !angle && i>0 && inline_word(s.byte(i-1)) { return .None }
+    if !angle && inline_byte(s,start+1)!='t' && inline_byte(s,start+1)!='T' { return .None }
+    if !angle && (inline_byte(s,start+2)|32)!='t' { return .None }
+    if !angle && (inline_byte(s,start+3)|32)!='p' { return .None }
+    let end = start
+    let nested = 0i32
+    while end<s.len() {
+        let c = s.byte(end)
+        if c<=32 || c=='>' || c=='<' { break }
+        if !angle {
+            if c=='(' { nested+=1 }
+            if c==')' { nested-=1 }
+            if nested<0 || c=='"' || c=='\'' || c==']' || c=='`' { break }
+        }
+        end+=1
+    }
+    if angle && inline_byte(s,end)!='>' { return .None }
+    while !angle && end>start {
+        let c = s.byte(end-1)
+        if c!='.' && c!=',' && c!='!' && c!='?' && c!=':' && c!=';' { break }
+        end-=1
+    }
+    let raw = s[start..end].clone()
+    let key = std.text.ascii_lower_str(raw)
+    if !inline_remote(key) && !(angle && key.starts_with("mailto:")) { return .None }
+    let url = html_escape(inline_url(raw,ctx,false)?)
+    let html = "<a href=\"$url\">$url</a>"
+    .Some(InlineToken { end: if angle { end+1 } else { end },html })
+}

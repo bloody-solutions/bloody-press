@@ -1,0 +1,55 @@
+namespace press
+
+priv fn inline_pair(s: str,i: u64,open: u8,close: u8) -> u64 {
+    let level = 1i32
+    let j = i+1
+    while j<s.len() && j-i<=8192 {
+        let c = s.byte(j)
+        if open=='[' && c=='`' {
+            let ticks = inline_run(s,j,c)
+            let end = inline_end(s,j+ticks,ticks,c)
+            j = if end<s.len() { end+ticks } else { j+ticks }
+            continue
+        }
+        if c=='\\' { j+=2; continue }
+        if c==open { level+=1 }
+        if c==close {
+            level-=1
+            if level==0 { return j }
+        }
+        j+=1
+    }
+    s.len()
+}
+
+priv fn inline_link(s: str,i: u64,ctx: Context,depth: u64) -> Option<InlineToken> fails { Invalid } {
+    let image = s.byte(i)=='!'
+    let left = if image { i+1 } else { i }
+    let close = inline_pair(s,left,'[',']')
+    if inline_byte(s,close+1)!='(' { return .None }
+    let right = inline_pair(s,close+1,'(',')')
+    if right>=s.len() { return .None }
+    let target = s[close+2..right].trim()
+    let title = ""
+    for quote in ["\"","'"] {
+        let at = target.find(" $quote") ?? continue
+        if !target.ends_with(quote) || at+3>target.len() { continue }
+        let text = target[at+2..target.len()-1].clone()
+        title = " title=\"${html_escape(text)}\""
+        target = target[0..at].trim()
+        break
+    }
+    target = target.replace("\\(","(").replace("\\)",")")
+    if target.starts_with("<") && target.ends_with(">") {
+        target = target[1..target.len()-1].clone().replace(" ","%20")
+    }
+    let url = html_escape(inline_url(target,ctx,image)?)
+    let label = s[left+1..close].clone()
+    let html = if image {
+        "<img src=\"$url\" alt=\"${html_escape(label)}\"${title} loading=\"lazy\">"
+    } else {
+        let body = inline_walk(label,ctx,depth+1,false)?
+        "<a href=\"$url\"${title}>$body</a>"
+    }
+    .Some(InlineToken { end: right+1,html })
+}

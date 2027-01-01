@@ -1,0 +1,89 @@
+namespace press
+
+priv fn inline_example() -> Context {
+    Context {
+        src: "docs/start.md",root: "../",repo: "https://github.com/x/y",
+        routes: [
+            Route { src: "docs/start.md",url: "docs/start.html" },
+            Route { src: "README.md",url: "index.html" },
+            Route { src: "docs/Small page.md",url: "docs/small-page.html" },
+            Route { src: "assets/logo.png",url: "assets/logo.png" }
+        ]
+    }
+}
+
+test "inline Markdown escapes raw markup and keeps code opaque" {
+    let ctx = inline_example()
+    assert inline("**Bold _text_** and ~~old~~",ctx)?=="<strong>Bold <em>text</em></strong> and <del>old</del>"
+    assert inline("Été **🌞** *β* A_B_C",ctx)?=="Été <strong>🌞</strong> <em>β</em> A_B_C"
+    assert inline("\\*plain\\* > <script>",ctx)?=="*plain* &gt; &lt;script&gt;"
+    assert inline("`` `x` & **plain** ``",ctx)?=="<code>`x` &amp; **plain**</code>"
+    assert inline("`[unsafe](javascript:bad)`",ctx)?=="<code>[unsafe](javascript:bad)</code>"
+    assert inline("unmatched **and `code",ctx)?=="unmatched **and `code"
+}
+
+test "references resolve against the source, then the final location" {
+    let ctx = inline_example()
+    assert inline("[**Home**](../README.md#plan)",ctx)?=="<a href=\"../index.html#plan\"><strong>Home</strong></a>"
+    assert inline_url("/README.md?x=3#part",ctx,false)?=="../index.html?x=3#part"
+    assert inline_url("./Small%20page.md",ctx,false)?=="../docs/small-page.html"
+    assert inline_url("#title",ctx,false)?=="#title"
+    assert inline_url("?a=1",ctx,false)?=="?a=1"
+    assert inline_url("../",ctx,false)?=="../index.html"
+    assert inline_url("../host/main.blood",ctx,false)?=="https://github.com/x/y/blob/main/host/main.blood"
+    assert inline_url("../notices/",ctx,false)?=="https://github.com/x/y/tree/main/notices"
+    assert inline("[Link](<Small page.md> \"Read & go\")",ctx)?.contains("title=\"Read &amp; go\"")
+}
+
+test "remote links retain query strings and balanced parentheses" {
+    let ctx = inline_example()
+    assert inline("[A](https://site.test/a(b)?a=1&b=2)",ctx)?=="<a href=\"https://site.test/a(b)?a=1&amp;b=2\">A</a>"
+    assert inline("<https://a.com>",ctx)?=="<a href=\"https://a.com\">https://a.com</a>"
+    assert inline("(https://a.com/r).",ctx)?=="(<a href=\"https://a.com/r\">https://a.com/r</a>)."
+    assert inline("[mail](mailto:a@example.com)",ctx)?=="<a href=\"mailto:a@example.com\">mail</a>"
+}
+
+test "image descriptions stay escaped, including inside badges" {
+    let ctx = inline_example()
+    let img = inline("[![A \"logo\" & B](/assets/logo.png)](../README.md)",ctx)?
+    assert img.starts_with("<a href=\"../index.html\"><img src=\"../assets/logo.png\"")
+    assert img.contains("alt=\"A &quot;logo&quot; &amp; B\"")
+    assert img.ends_with("</a>")
+}
+
+test "links reject unsafe schemes, traversal, missing pages and missing images" {
+    let ctx = inline_example()
+    for path in ["javascript:x", "jAvAsCrIpT:x", "file:///x", "data:text/html,x", "//other",
+        "../..", "%2e%2e/%2e%2e/README.md", "java\tscript:x", "bad\\x", "draft.md", "missing.MD#hi"] {
+        assert (try inline("[go]($path)",ctx)).is_err()
+    }
+    assert (try inline("![photo](missing.png)",ctx)).is_err()
+    assert (try inline("![img](mailto:me@x)",ctx)).is_err()
+    let no_repo = Context { src: "README.md",root: "" }
+    assert (try inline("[file](x.blood)",no_repo)).is_err()
+}
+
+test "code inside emphasis protects the delimiter" {
+    let ctx = inline_example()
+    assert inline("**Use `**` twice**",ctx)?=="<strong>Use <code>**</code> twice</strong>"
+    assert inline("Éire.hôtel(<début>)",ctx)?=="Éire.hôtel(&lt;début&gt;)"
+}
+
+test "directory shorthand and rendered URLs target published pages" {
+    let c = inline_example()
+    c.routes.push(Route { src: "docs/tool/README.md",url: "docs/tool/README.html" })
+    c.routes.push(Route { src: "blog/index.html",url: "blog/index.html" })
+    assert inline_url("tool",c,false)?=="../docs/tool/README.html"
+    assert inline_url("tool/#quick",c,false)?=="../docs/tool/README.html#quick"
+    assert inline_url("/docs/start.html",c,false)?=="../docs/start.html"
+    assert inline_url("/blog/",c,false)?=="../blog/index.html"
+    assert (try inline_url("/blog/index.html",c,true)).is_err()
+}
+
+test "escaped parentheses and code brackets stay inside links" {
+    let c = inline_example()
+    assert inline("[go](https://site.test/a\\(b\\))",c)?=="<a href=\"https://site.test/a(b)\">go</a>"
+    assert inline("[`a[b`](../README.md)",c)?=="<a href=\"../index.html\"><code>a[b</code></a>"
+    let titled = inline("[home](../README.md 'It costs €5 & more')",c)?
+    assert titled.contains("title=\"It costs €5 &amp; more\"")
+}

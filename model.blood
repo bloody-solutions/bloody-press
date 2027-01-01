@@ -1,0 +1,41 @@
+namespace press
+
+priv struct Invalid { message: str }
+
+priv struct Route { src: str, url: str }
+
+priv struct Context {
+    src: str
+    root: str
+    repo: str = ""
+    branch: str = "main"
+    routes: Vec<Route> = []
+}
+
+priv struct Heading { label: str, id: str, level: i32 }
+
+priv struct Page {
+    src: str
+    url: str
+    raw: str = ""
+    title: str = ""
+    desc: str = ""
+    author: str = ""
+    tag: str = ""
+    date: str = ""
+    draft: bool = false
+    html: str = ""
+    toc: Vec<Heading> = []
+}
+
+priv struct Site {
+    title: str = ""
+    desc: str = ""
+    base: str = ""
+    repo: str = ""
+    branch: str = "main"
+    include: Vec<str> = []
+    assets: Vec<str> = []
+    headline: str = ""
+    hub: bool = false
+}

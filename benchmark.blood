@@ -1,0 +1,83 @@
+namespace press
+
+priv fn bench_markdown(count: u64) -> str {
+    let source = "# Starter guide\n\n"
+    for i in 1..count+1 {
+        source.push("## Stage $i\n\n")
+        source.push("Use **clean builds** to test `system-$i` before publishing. ")
+        source.push("See [the manual](https://example.org/guide).\n\n")
+        source.push("- Create a file\n- Test the result\n\n")
+        source.push("| Action | Status |\n| --- | --- |\n| Build | Ready |\n| Publish | Pending |\n\n")
+        source.push("```\nbuild <config-$i> && verify\n```\n\n")
+    }
+    move source
+}
+
+priv fn bench_complete(html: str, count: u64) -> bool {
+    if !html.contains("</html>") { return false }
+    for needle in ["<strong>clean builds</strong>", "href=\"https://example.org/guide\"",
+                   "Test the result", "<td>Pending</td>", "</table>", "</pre>"] {
+        if html.split(needle).len()!=count+1 { return false }
+    }
+    for i in 1..count+1 {
+        if !html.contains("href=\"#stage-$i\"") || !html.contains("id=\"stage-$i\"") ||
+            !html.contains("system-$i</code>") || !html.contains("build &lt;config-$i&gt; &amp;&amp; verify") {
+            return false
+        }
+    }
+    true
+}
+
+priv fn benchmark()
+    needs { std.sys.Process, std.sys.Fs, std.sys.Clock, std.sys.Stdio, std.sys.Env }
+    fails { Invalid, std.sys.IoError } {
+    let dir = std.r#test.TempDir.with_prefix("site-bench-")?
+    defer std.r#test.TempDir.close_quiet(move dir)
+    let root = dir.path()
+    let ours = std.sys.command(std.sys.Process.self_path()?)
+    ours.args = ["build",root.clone()]
+    let other = std.sys.command("pandoc")
+    other.args = ["-f","gfm","-s","--toc","--metadata","pagetitle=Starter guide","--wrap=none",
+                  "$root/README.md","-o","$root/pandoc.html"]
+    let tools = [ours,other]
+    let paths = ["$root/_site/index.html","$root/pandoc.html"]
+    let names = ["press","pandoc"]
+    let report = "tool,sections,source_bytes,html_bytes,median_ns,min_ns,max_ns\n"
+    for count in [4u64,48u64] {
+        let source = bench_markdown(count)
+        std.sys.Fs.write_atomic("$root/README.md",std.bytes.of_str(source))?
+        let samples: Vec<Vec<u64>> = [[],[]]
+        let sizes: Vec<u64> = [0,0]
+        for pair in 0..21u64 {
+            for turn in 0..2u64 {
+                let i = (pair+turn)%2
+                let timer = std.time.Timer.start()
+                let result = std.sys.Process.run_status(tools[i])?
+                let elapsed = timer.elapsed_ns()
+                if result.status!=(std.sys.Exit.Code { code: 0 }) {
+                    fail Invalid { message: "${names[i]} failed. ${result.stderr}" }
+                }
+                let html = std.sys.Fs.read_text(paths[i]) ?? fail Invalid { message: "No UTF-8 output." }
+                if !bench_complete(html,count) {
+                    fail Invalid { message: "Unexpected output from ${names[i]}." }
+                }
+                if pair>0 { samples[i].push(elapsed) }
+                sizes[i] = html.len()
+                if i==0 { std.sys.Fs.remove_tree("$root/_site")? }
+                else { std.sys.Fs.remove(paths[i])? }
+            }
+        }
+        for i in 0..2u64 {
+            samples[i].sort()
+            let med = (samples[i][9]+samples[i][10])/2
+            report.push("${names[i]},$count,${source.len()},${sizes[i]},$med,${samples[i][0]},${samples[i][19]}\n")
+        }
+    }
+    std.sys.Stdio.write_out(report)?
+}
+
+test "benchmark checks every stage and rejects incomplete output" {
+    let md = bench_markdown(48)
+    assert md.contains("## Stage 48\n") && md.split("## Stage ").len()==49
+    assert !bench_complete("<html><h2 id=\"stage-1\">Stage 1</h2></html>",1)
+}

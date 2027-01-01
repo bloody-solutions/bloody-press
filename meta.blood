@@ -1,0 +1,80 @@
+namespace press
+
+priv fn meta_scalar(src: str, line: str) -> str fails { Invalid } {
+    let value = line.trim()
+    if value.starts_with("'") || value.starts_with("\"") {
+        if value.len()<2 || value.byte(value.len()-1)!=value.byte(0) {
+            fail Invalid { message: "$src has a mismatched quote in front matter." }
+        }
+        value = value[1..value.len()-1].trim()
+    }
+    if value.is_empty() { fail Invalid { message: "$src has an empty front matter value." } }
+    move value
+}
+
+// Keep the grammar small. A typo in the draft flag must never publish a post.
+priv fn meta_read(mut p: Page, source: str) -> str fails { Invalid } {
+    let at = 0u64
+    let found = false
+    let keys: Vec<str> = []
+    while at<source.len() {
+        let end = std.text.find_from(source,"\n",at) ?? source.len()
+        let row = source[at..end].trim()
+        at = if end==source.len() { end } else { end+1 }
+        if row.is_empty() { continue }
+        if !found {
+            if row!="---" { return source.clone() }
+            found = true
+            continue
+        }
+        if row=="---" { return source[at..].clone() }
+        if row.starts_with("#") { continue }
+        let pair = std.text.splitn(row,":",2)
+        if pair.len()!=2 { fail Invalid { message: "${p.src} needs key and value separated by a colon." } }
+        let key = pair[0].trim()
+        if keys.contains(key) { fail Invalid { message: "${p.src} repeats $key in front matter." } }
+        keys.push(key.clone())
+        let value = meta_scalar(p.src,pair[1])?
+        match key {
+            "title" => p.title = value.clone()
+            "description" => p.desc = value.clone()
+            "date" => p.date = value.clone()
+            "author" => p.author = value.clone()
+            "tag" => p.tag = value.clone()
+            "draft" => {
+                if value!="true" && value!="false" {
+                    fail Invalid { message: "${p.src} needs draft to be true or false." }
+                }
+                p.draft = value=="true"
+            }
+            _ => fail Invalid { message: "${p.src} has an unknown front matter field '$key'." }
+        }
+    }
+    if found { fail Invalid { message: "${p.src} is missing the closing --- for front matter." } }
+    ""
+}
+
+priv fn meta_date(date: str) -> bool {
+    if date.len()!=10 || date.byte(4)!='-' || date.byte(7)!='-' || date.starts_with("0000") { return false }
+    (try std.time.parse_date(date)).is_ok()
+}
+
+priv fn parse_page(src: str, url: str, raw: str) -> Page fails { Invalid } {
+    let p = Page { src: src.clone(),url: url.clone() }
+    let source = raw.replace("\r\n","\n").replace("\r","\n")
+    if source.starts_with("\u{feff}") { source = source[3..].clone() }
+    p.raw = meta_read(mut p,source)?
+    let name = std.path.file_name(src) ?? src.clone()
+    let stem = std.text.strip_suffix(name,".md") ?? name.clone()
+    let blog = src.starts_with("blog/")
+    if blog && stem.len()>11 && stem.byte(10)=='-' && meta_date(stem[0..10]) {
+        if p.date.is_empty() { p.date = stem[0..10].clone() }
+        stem = stem[11..].clone()
+    }
+    if (blog || !p.date.is_empty()) && !meta_date(p.date) {
+        fail Invalid { message: "$src needs a valid date in YYYY-MM-DD format." }
+    }
+    if !blog { p.date = "" }
+    meta_summary(mut p,stem)
+    move p
+}

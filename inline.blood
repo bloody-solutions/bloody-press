@@ -1,0 +1,51 @@
+namespace press
+
+priv struct InlineToken {
+    end: u64
+    html: str
+}
+
+priv fn inline_byte(s: str,i: u64) -> u8 {
+    if i>=s.len() { 0 } else { s.byte(i) }
+}
+
+priv fn inline_punct(c: u8) -> bool {
+    c>32 && c<127 && !std.text.is_ascii_alnum(c)
+}
+
+priv fn inline(s: str,ctx: Context) -> str fails { Invalid } {
+    inline_walk(s,ctx,0,true)?
+}
+
+priv fn inline_walk(s: str,ctx: Context,depth: u64,links: bool) -> str fails { Invalid } {
+    if depth>=10 { return html_escape(s) }
+    let i = 0u64
+    let start = 0u64
+    let out = ""
+    let targets = s.contains("](")
+    // Split only at ASCII syntax. Non-ASCII runs stay intact.
+    while i<s.len() {
+        let c = s.byte(i)
+        let token: Option<InlineToken> = .None
+        if c=='\\' && inline_punct(inline_byte(s,i+1)) {
+            token = .Some(InlineToken { end: i+2,html: html_escape(s[i+1..i+2].clone()) })
+        } else if c=='`' || c=='*' || c=='_' || c=='~' {
+            let count = inline_run(s,i,c)
+            token = inline_span(s,i,count,ctx,depth,links)?
+            if token.is_none() { i+=count; continue }
+        } else if targets && ((links && c=='[') || (c=='!' && inline_byte(s,i+1)=='[')) {
+            token = inline_link(s,i,ctx,depth)?
+        } else if links && (c=='<' || c=='h' || c=='H') {
+            token = inline_auto(s,i,ctx)?
+        }
+        if token is .Some(t) {
+            if i>start { out.push(html_escape(s[start..i].clone())) }
+            out.push(t.html)
+            i = t.end
+            start = i
+        } else { i+=1 }
+    }
+    if start==0 { return html_escape(s) }
+    if start<s.len() { out.push(html_escape(s[start..].clone())) }
+    move out
+}
