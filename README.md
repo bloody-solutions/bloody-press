@@ -1,34 +1,24 @@
 # Bloody Press
 
-Bloody Press turns a repository into a static documentation site and blog. One Blood executable reads Markdown, checks local links and writes HTML, CSS and RSS. Readers need no JavaScript.
+Build a static site and RSS feed from Markdown with one Blood executable. Readers need no JavaScript.
 
-[Live site](https://bloody-solutions.github.io/bloody-press/) · [First site](docs/01-start.md) · [Writing](docs/02-writing.md) · [Publishing](docs/03-publish.md)
+[First site](docs/01-start.md) · [Writing](docs/02-writing.md) · [Publishing](docs/03-publish.md) · [Architecture · C1 and C2](https://github.com/bloody-solutions/bloody-press/blob/main/ARCHITECTURE.md) · [Pandoc benchmarks](BENCHMARKS.md)
 
-## Build from source
+## Build
 
-The build host and CLI release target are both Linux x86-64. Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30), Clang 19 and Make. The generated website is platform independent.
-
-```sh
-export BLOOD_CC=/usr/bin/clang-19
-make check
-make site
-```
-
-Open `_site/index.html` in a browser. Copy `build/bloody-press` to a directory on your PATH to use it in other projects.
-
-For an existing Bloody Solutions project, copy its [preset](presets/) to the project root as `bloody.press`. Run `bloody-press build` from that project. Review the included files before publishing. See [benchmark results](BENCHMARKS.md) for a comparison with Pandoc.
+- Linux x86-64 host and CLI target. Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30), Clang 19 and Make. Set `BLOOD_CC` to the Clang path if versioned.
+- `make check` validates the build. `make site` writes `_site/index.html`. The generated site is platform independent.
+- For an existing project, review its [preset](presets/) and save it as `bloody.press` in the root. Put `build/bloody-press` on your PATH.
 
 ## CLI 0.1.0
 
-| Command | Result |
+| After `bloody-press` | Effect |
 | --- | --- |
-| `bloody-press init "Project name"` | Creates `bloody.press` in the current directory and adds a README only if absent. |
-| `bloody-press new slug "Title"` | Creates `blog/slug.md` as a draft dated today in UTC. |
-| `bloody-press check [ROOT]` | Reads the publication and validates the Markdown without writing output. |
-| `bloody-press build [ROOT]` | Replaces the generated `_site/` tree after a successful build. |
-| `bloody-press --version` | Prints the CLI version. |
-| `bloody-press benchmark` | Compares single-page builds with Pandoc. |
+| `init "Name"` | Create the config and add a missing README |
+| `new slug "Title"` | Create a draft dated today in UTC |
+| `check [ROOT]` | Validate Markdown and local links without writing |
+| `build [ROOT]` | Replace `_site/` after a successful build |
+| `--version` | Print the CLI version |
+| `benchmark` | Compare single-page builds with Pandoc |
 
-The default root is the current directory. Both `check` and `build` accept `--base URL` and `--repo URL` to override the site and repository URLs. Failures return a non-zero status.
-
-The public interface consists of these commands, the [configuration](docs/01-start.md) and the [Markdown format](docs/02-writing.md). HTML classes and internal Blood functions may change between versions.
+`ROOT` defaults to the current directory. Both `check` and `build` accept `--base URL` and `--repo URL`. Errors return a non-zero status. The public API covers commands, configuration and Markdown.
